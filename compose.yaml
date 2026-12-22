@@ -1,0 +1,19 @@
+services:
+  web:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["agent-data:/app/data"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  worker:
+    build: .
+    env_file: .env
+    command: ["python","worker.py"]
+    volumes: ["agent-data:/app/data"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+volumes:
+  agent-data:

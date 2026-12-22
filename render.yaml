@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: ai-github-issue-agent
+    runtime: docker
+    plan: free
+    dockerCommand: python run_hosted.py
+    healthCheckPath: /health
+    envVars:
+      - key: DEMO_MODE
+        value: "0"
+      - key: HOSTED_TRIAL
+        value: "1"
+      - key: MODEL_PROVIDER
+        value: rules
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: SECRET_KEY
+        generateValue: true
+      - key: OPERATOR_PASSWORD
+        sync: false
+      - key: GITHUB_ALLOWED_REPOS
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: DATABASE_PATH
+        value: /app/data/agent.sqlite3
