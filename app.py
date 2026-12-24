@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, abort
 from werkzeug.security import check_password_hash, generate_password_hash
+from copilot import PublicGitHub, inspect, discussion_text, triage
 from engine import AgentError, GitHub, DEMO_REPO, DEMO_ISSUE, DEMO_SNAPSHOT, demo_proposal, model_proposal, validate, repo_name, groq_proposal, ollama_proposal, budget_snapshot, rules_proposal
 
 def utc():return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -83,6 +84,7 @@ def create_app(config=None):
     app=Flask(__name__);demo=os.getenv("DEMO_MODE","0")=="1"
     app.config.update(DEMO_MODE=demo, DATABASE=os.getenv("DATABASE_PATH","data/agent.sqlite3"), SECRET_KEY=os.getenv("SECRET_KEY") or (secrets.token_hex(32) if demo else None), PASSWORD_HASH=os.getenv("OPERATOR_PASSWORD_HASH",""),ALLOWLIST=set(x.strip() for x in os.getenv("GITHUB_ALLOWED_REPOS","").split(",") if x.strip()), MAX_CONTENT_LENGTH=16_384,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE="Strict",SESSION_COOKIE_SECURE=not demo,PERMANENT_SESSION_LIFETIME=1800,MODEL_PROVIDER=os.getenv("MODEL_PROVIDER","openai"),HOSTED_TRIAL=os.getenv("HOSTED_TRIAL","0")=="1")
     app.config["GITHUB_FACTORY"]=lambda:GitHub(os.getenv("GITHUB_TOKEN"))
+    app.config["PUBLIC_GITHUB_FACTORY"]=lambda:PublicGitHub(os.getenv("GITHUB_PUBLIC_READ_TOKEN"))
     def provider_model(i,s):
         provider=app.config["MODEL_PROVIDER"]
         if provider=="rules":return rules_proposal(i,s)
@@ -151,6 +153,53 @@ def create_app(config=None):
         repo=allowed(request.args.get("repo"))
         if repo==DEMO_REPO:return jsonify(repo=repo,branch="main",issues=[dict(DEMO_ISSUE,labels=["bug","good first issue"],priority="bug")])
         gh=app.config["GITHUB_FACTORY"]();meta=gh.meta(repo);return jsonify(repo=repo,branch=meta["default_branch"],issues=gh.issues(repo))
+    # The explorer is intentionally separate from the allowlisted write workflow.
+    # No route in this namespace publishes, labels, comments or approves anything.
+    def explorer_repo(value):
+        repo=repo_name(value)
+        if app.config["DEMO_MODE"] and repo!=DEMO_REPO:
+            raise AgentError("Demo mode uses the bundled fixture only.")
+        return repo
+    def explorer_number(value):
+        if type(value) is not int or not 1<=value<=10_000_000:
+            raise AgentError("Select a valid issue or PR number.")
+        return value
+    @app.get("/api/copilot/repository")
+    @auth
+    def explorer():
+        repo=explorer_repo(request.args.get("repo"))
+        if app.config["DEMO_MODE"]:
+            return jsonify(repo=repo,branch="main",issues=[dict(DEMO_ISSUE,triage=triage(DEMO_ISSUE))],pulls=[],mode="demo")
+        gh=app.config["PUBLIC_GITHUB_FACTORY"]()
+        meta=gh.meta(repo)
+        issues=[dict(i,triage=triage(i)) for i in gh.issues(repo)]
+        return jsonify(repo=repo,branch=meta["default_branch"],issues=issues,pulls=gh.pulls(repo),mode="read-only")
+    @app.post("/api/copilot/analyze")
+    @auth
+    def explorer_analyze():
+        j=request.get_json(silent=True) or {}
+        repo=explorer_repo(j.get("repo"))
+        provider="rules" if app.config["DEMO_MODE"] else app.config["MODEL_PROVIDER"]
+        if provider!="rules" and j.get("consent") is not True:
+            raise AgentError("Confirm model evidence sharing before analysis.")
+        gh=None if app.config["DEMO_MODE"] else app.config["PUBLIC_GITHUB_FACTORY"]()
+        metadata=gh.meta(repo) if gh else None
+        if j.get("kind")=="discussion":
+            issue=discussion_text(j.get("title"),j.get("body"))
+        else:
+            n=explorer_number(j.get("number"))
+            if not gh and n!=DEMO_ISSUE["number"]:raise AgentError("Select demo issue 42.")
+            issue=gh.issue(repo,n) if gh else DEMO_ISSUE
+        model=rules_proposal if app.config["DEMO_MODE"] else app.config["MODEL_FACTORY"]
+        return jsonify(inspect(repo,issue,gh,provider,model,j.get("consent") is True,DEMO_SNAPSHOT if not gh else None,metadata=metadata))
+    @app.get("/api/copilot/pulls/<int:number>")
+    @auth
+    def explorer_pull(number):
+        repo=explorer_repo(request.args.get("repo"));explorer_number(number)
+        if app.config["DEMO_MODE"]:
+            raise AgentError("No live pull requests in the bundled demo.")
+        gh=app.config["PUBLIC_GITHUB_FACTORY"]();gh.meta(repo)
+        return jsonify(gh.pull_status(repo,number))
     @app.get("/api/runs")
     @auth
     def runs():
