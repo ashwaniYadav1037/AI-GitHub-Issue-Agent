@@ -30,6 +30,6 @@ Actual synthetic demo captures (not real GitHub PR receipts).
 
 ## Verification
 
-32 automated tests passed, including a complete issue-to-draft request sequence against simulated GitHub API responses. The bundled Python fixture has a dynamically generated fix. Browser demo and HTTP smoke tests passed. Real authenticated GitHub draft PR and cloud inference/deployment still require live credentials and verification; free hosting has ephemeral storage.
+32 automated tests passed, including a complete issue-to-draft request sequence against simulated GitHub API responses. The bundled Python fixture has a dynamically generated fix. Browser demo and HTTP smoke tests passed. On December 22, 2026, a Render deployment passed its health check, and the agent created a real draft PR in an authorized private test repository for an empty-inventory average bug. The fix was reviewed and merged. Broader bug patterns, live LLM inference and production-scale regression testing remain unverified; free hosting has ephemeral storage.
 
 See [release checklist](docs/RELEASE-CHECKLIST.md) and [security scope](docs/THREAT-MODEL.md).
