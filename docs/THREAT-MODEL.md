@@ -11,3 +11,7 @@ Trust boundaries: operator browser → authenticated Flask API → SQLite queue 
 | Stale base | Snapshot SHA checked just before publication | Subsequent base updates require normal GitHub review/CI |
 | Untrusted repository execution | No subprocess execution of model-generated code; AST syntax check only | Full semantic validation must occur in trusted isolated CI |
 | Runtime downtime | Durable SQLite job records, worker queue, manual interruption recovery | Separate monitored workers and robust HA queue recommended |
+
+## Repository Copilot (read-only)
+
+The public explorer uses a separate GET-only client, anonymous by default. An optional distinct public read token increases API quota. Private repositories are rejected after metadata verification. Paths and source content are bounded and filtered, and evidence links use a fixed commit SHA. Model consent precedes any external inference call. No arbitrary repository source executes on the web server; only limited AST interpretation and static checks are offered. Public results cannot approve a patch or create a branch, issue, label, comment or PR. Existing allowlist and explicit approval controls remain unchanged.
